@@ -453,7 +453,7 @@ function oyunAc() {
 function yeniDurum(adA, adB, havuz) {
   return {
     asama: 'oyun',
-    takimlar: [{ ad: adA, kisiler: [], joker: false }, { ad: adB, kisiler: [], joker: false }],
+    takimlar: [{ ad: adA, kisiler: [], joker: false, pas: false }, { ad: adB, kisiler: [], joker: false, pas: false }],
     havuz,
     sira: siraOlustur(havuz),
     ilkler: [],
@@ -471,7 +471,7 @@ function kurulumEkrani(sifre, kisiler) {
   ekran(
     el('div', { class: 'ust' }, el('h1', { text: 'Oyun Kur' }), el('span', { class: 'rozet', text: `${kisiler.length} kişi` })),
     el('div', { class: 'kart' },
-      el('p', { class: 'soluk', text: `Her takımın ${BUTCE} TL bütçesi var ve açık artırmayla ${KISI} kişi alıyor. Her takımın 1 joker hakkı var: karşı takımın son teklifiyle eşleşip kişiyi aynı fiyata alır (en az ${JOKER_EN_AZ} TL). En yüksek toplam puanı toplayan takım kazanır. Kimin kaç puan olduğu görünmez.` }),
+      el('p', { class: 'soluk', text: `Her takımın ${BUTCE} TL bütçesi var ve açık artırmayla ${KISI} kişi alıyor. Her takımın 1 pas hakkı (açık artırmadaki kişiyi geçip rastgele yeni birini çekmek) ve 1 joker hakkı var: karşı takımın son teklifiyle eşleşip kişiyi aynı fiyata alır (en az ${JOKER_EN_AZ} TL). En yüksek toplam puanı toplayan takım kazanır. Kimin kaç puan olduğu görünmez.` }),
       el('div', { class: 'alan' }, el('label', { text: '1. takımın adı' }), adA),
       el('div', { class: 'alan' }, el('label', { text: '2. takımın adı' }), adB),
       !yeterli ? el('div', { class: 'bant uyari', text: `Oyun için listede en az ${KISI * 2} kişi olmalı. Tabloya kişi ekleyip sayfayı yenile.` }) : null,
@@ -539,6 +539,19 @@ function oyunEkrani(sifre, d, guncelKisiler) {
     yenidenCiz();
   }
 
+  // Pas: açık artırmadaki kişi sıranın sonuna gider, sıradan rastgele yeni biri gelir
+  function pasGec(t) {
+    const onceki = d.aktif;
+    const i = d.sira.indexOf(onceki);
+    if (i !== -1) { d.sira.splice(i, 1); d.sira.push(onceki); }
+    const yeni = d.sira.find(k => !satilan.has(k) && k !== onceki);
+    t.pas = true;
+    d.gecmis.push({ tip: 'pas', takim: d.takimlar.indexOf(t), onceki, teklif: d.teklif });
+    toast(`${t.ad} pas geçti`);
+    flas('⏭ PAS!');
+    kisiSec(yeni);
+  }
+
   function satinAl(t, fiyat, joker) {
     t.kisiler.push({ isim: d.aktif, fiyat, joker: !!joker });
     if (joker) t.joker = true;
@@ -558,6 +571,7 @@ function oyunEkrani(sifre, d, guncelKisiler) {
       el('div', { class: 'takim-ad', text: t.ad }),
       el('div', { class: 'butce' }, kalanPara(t) + ' TL ', el('small', { text: 'kaldı' })),
       el('div', { class: 'joker-durum' + (t.joker ? ' kullanildi' : ''), text: t.joker ? '🃏 Joker kullanıldı' : '🃏 Joker hazır' }),
+      el('div', { class: 'joker-durum pas' + (t.pas ? ' kullanildi' : ''), text: t.pas ? '⏭ Pas kullanıldı' : '⏭ Pas hazır' }),
       el('ul', { class: 'yerler' }, yerler)
     );
   }
@@ -643,6 +657,14 @@ function oyunEkrani(sifre, d, guncelKisiler) {
       }, `🃏 ${t.ad} jokeri`, el('small', { text: alt }));
     };
 
+    const pasBtn = (t) => el('button', {
+      disabled: t.pas || musait.length < 2,
+      onclick: () => {
+        if (!confirm(`${t.ad} pas hakkını kullanıp ${d.aktif} yerine rastgele yeni birini çeksin mi?`)) return;
+        pasGec(t);
+      }
+    }, `⏭ ${t.ad} pası`, el('small', { text: t.pas ? 'kullanıldı' : musait.length < 2 ? 'başka kişi yok' : 'yeni kişi çek' }));
+
     orta = el('div', { class: 'kart artirma' },
       el('div', { class: 'soluk', style: 'text-align:center', text: 'Açık artırmada' }),
       el('div', { class: 'aktif-ad', text: d.aktif }),
@@ -654,6 +676,7 @@ function oyunEkrani(sifre, d, guncelKisiler) {
         el('button', { class: 'ikincil', text: n + ' TL', onclick: () => ayarla(n) }))),
       el('div', { class: 'al-butonlar' }, alBtn(A, 'a', maxA), alBtn(B, 'b', maxB)),
       el('div', { class: 'joker-butonlar' }, jokerBtn(A, 'a'), jokerBtn(B, 'b')),
+      el('div', { class: 'joker-butonlar pas-butonlar' }, pasBtn(A), pasBtn(B)),
       el('button', {
         class: 'ikincil tam', style: 'margin-top:8px', text: 'Vazgeç (sıranın sonuna at)',
         onclick: () => {
@@ -673,10 +696,16 @@ function oyunEkrani(sifre, d, guncelKisiler) {
     orta,
     el('div', { class: 'satir', style: 'margin-top:8px' },
       el('button', {
-        class: 'ikincil', text: '↶ Son satışı geri al', disabled: d.gecmis.length === 0,
+        class: 'ikincil', text: '↶ Son işlemi geri al', disabled: d.gecmis.length === 0,
         onclick: () => {
           const son = d.gecmis.pop();
           const t = d.takimlar[son.takim];
+          if (son.tip === 'pas') {
+            t.pas = false;
+            d.aktif = son.onceki; d.teklif = son.teklif || 1;
+            toast('Pas geri alındı: ' + son.onceki);
+            return yenidenCiz();
+          }
           const k = t.kisiler.pop();
           if (son.joker) t.joker = false;
           d.aktif = k.isim; d.teklif = Math.max(1, k.fiyat);
