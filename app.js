@@ -401,6 +401,7 @@ function adminEkrani(sifre, veri) {
 /* ================== OYUN ================== */
 const OYUN_ANAHTAR = 'oyun_durum';
 const SONUC_CARPAN = 2;
+const JOKER_EN_AZ = 5; // Joker en az bu kadara mal olur
 
 /* ---- Rastgelelik: kriptografik, eşit olasılıklı ---- */
 function rastgeleSayi(n) {
@@ -470,7 +471,7 @@ function kurulumEkrani(sifre, kisiler) {
   ekran(
     el('div', { class: 'ust' }, el('h1', { text: 'Oyun Kur' }), el('span', { class: 'rozet', text: `${kisiler.length} kişi` })),
     el('div', { class: 'kart' },
-      el('p', { class: 'soluk', text: `Her takımın ${BUTCE} TL bütçesi var ve açık artırmayla ${KISI} kişi alıyor. Her takımın 1 joker hakkı var: karşı takımın son teklifiyle eşleşip kişiyi aynı fiyata alır. En yüksek toplam puanı toplayan takım kazanır. Kimin kaç puan olduğu görünmez.` }),
+      el('p', { class: 'soluk', text: `Her takımın ${BUTCE} TL bütçesi var ve açık artırmayla ${KISI} kişi alıyor. Her takımın 1 joker hakkı var: karşı takımın son teklifiyle eşleşip kişiyi aynı fiyata alır (en az ${JOKER_EN_AZ} TL). En yüksek toplam puanı toplayan takım kazanır. Kimin kaç puan olduğu görünmez.` }),
       el('div', { class: 'alan' }, el('label', { text: '1. takımın adı' }), adA),
       el('div', { class: 'alan' }, el('label', { text: '2. takımın adı' }), adB),
       !yeterli ? el('div', { class: 'bant uyari', text: `Oyun için listede en az ${KISI * 2} kişi olmalı. Tabloya kişi ekleyip sayfayı yenile.` }) : null,
@@ -622,15 +623,18 @@ function oyunEkrani(sifre, d, guncelKisiler) {
     };
     // Joker: karşı takımın son teklifiyle (ekrandaki teklif) eşleşip kişiyi aynı fiyata alır.
     // Jokeri kullanan takımın o kadar parası olmalı; para onun bütçesinden düşer.
+    // Teklif JOKER_EN_AZ'ın altındaysa joker yine JOKER_EN_AZ TL'ye mal olur.
+    const jokerFiyati = Math.max(d.teklif, JOKER_EN_AZ);
     const jokerBtn = (t, harf) => {
       const rakip = d.takimlar[harf === 'a' ? 1 : 0];
-      const yetmez = kalanPara(t) < d.teklif;
-      const alt = t.joker ? 'kullanıldı' : bosYer(t) === 0 ? 'takım dolu' : yetmez ? `${d.teklif} TL için para yetmiyor` : `${d.teklif} TL'ye eşleş`;
+      const yetmez = kalanPara(t) < jokerFiyati;
+      const alt = t.joker ? 'kullanıldı' : bosYer(t) === 0 ? 'takım dolu' : yetmez ? `${jokerFiyati} TL için para yetmiyor` : `${jokerFiyati} TL'ye al`;
       return el('button', {
         class: 'joker ' + harf, disabled: t.joker || bosYer(t) === 0 || yetmez,
         onclick: () => {
-          const fiyat = d.teklif, isim = d.aktif;
-          if (!confirm(`${rakip.ad} ${fiyat} TL dedi.\n${t.ad} jokerini kullanıp ${isim} kişisini ${fiyat} TL'ye alsın mı?`)) return;
+          const fiyat = jokerFiyati, isim = d.aktif;
+          const not = d.teklif < JOKER_EN_AZ ? ` (joker en az ${JOKER_EN_AZ} TL)` : '';
+          if (!confirm(`${rakip.ad} ${d.teklif} TL dedi.\n${t.ad} jokerini kullanıp ${isim} kişisini ${fiyat} TL'ye${not} alsın mı?`)) return;
           satinAl(t, fiyat, true);
           yenidenCiz();
           flas('🃏 JOKER!');
