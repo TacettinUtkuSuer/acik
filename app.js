@@ -457,8 +457,10 @@ function kurulumEkrani(sifre, kisiler) {
 function harcanan(t) { return t.kisiler.reduce((s, k) => s + k.fiyat, 0); }
 function kalanPara(t) { return BUTCE - harcanan(t); }
 function bosYer(t) { return KISI - t.kisiler.length; }
-// Kalan her boş yer için en az 1 TL ayırmak zorunda
-function enFazlaTeklif(t) { return bosYer(t) <= 0 ? 0 : kalanPara(t) - (bosYer(t) - 1); }
+// Takım o anki parasının tamamını tek kişiye verebilir
+function enFazlaTeklif(t) { return bosYer(t) <= 0 ? 0 : kalanPara(t); }
+// Parası bitmiş ama boş yeri olan takım kalan kişileri 0 TL'ye alır
+function parasiBitti(t) { return bosYer(t) > 0 && kalanPara(t) <= 0; }
 
 function oyunEkrani(sifre, d, guncelKisiler) {
   const kaydet = () => depo.koy(OYUN_ANAHTAR, d);
@@ -534,16 +536,22 @@ function oyunEkrani(sifre, d, guncelKisiler) {
     d.teklif = Math.min(Math.max(1, d.teklif), ust);
     const deger = el('div', { class: 'deger', text: d.teklif });
     const ayarla = (n) => { d.teklif = Math.min(Math.max(1, n), ust); kaydet(); oyunEkrani(sifre, d); };
-    const alBtn = (t, harf, max) => el('button', {
-      class: harf, disabled: bosYer(t) === 0 || d.teklif > max,
-      onclick: () => {
-        t.kisiler.push({ isim: d.aktif, fiyat: d.teklif });
-        d.gecmis.push({ takim: harf === 'a' ? 0 : 1 });
-        toast(`${d.aktif} → ${t.ad} (${d.teklif} TL)`);
-        d.aktif = null; d.teklif = 1;
-        yenidenCiz();
-      }
-    }, `${t.ad} aldı`, el('small', { text: bosYer(t) === 0 ? 'takım dolu' : `en fazla ${max} TL` }));
+    const alBtn = (t, harf, max) => {
+      const bedava = parasiBitti(t);
+      return el('button', {
+        class: harf, disabled: bosYer(t) === 0 || (!bedava && d.teklif > max),
+        onclick: () => {
+          const fiyat = bedava ? 0 : d.teklif;
+          t.kisiler.push({ isim: d.aktif, fiyat });
+          d.gecmis.push({ takim: harf === 'a' ? 0 : 1 });
+          toast(`${d.aktif} → ${t.ad} (${fiyat} TL)`);
+          d.aktif = null; d.teklif = 1;
+          yenidenCiz();
+        }
+      }, `${t.ad} aldı`, el('small', {
+        text: bosYer(t) === 0 ? 'takım dolu' : bedava ? 'parası bitti · 0 TL' : `en fazla ${max} TL`
+      }));
+    };
 
     orta = el('div', { class: 'kart artirma' },
       el('div', { class: 'soluk', style: 'text-align:center', text: 'Açık artırmada' }),
@@ -552,7 +560,7 @@ function oyunEkrani(sifre, d, guncelKisiler) {
         el('button', { class: 'ikincil', text: '−', 'aria-label': 'Azalt', onclick: () => ayarla(d.teklif - 1) }),
         el('div', null, deger, el('div', { class: 'soluk', style: 'text-align:center;margin-top:-6px', text: 'TL' })),
         el('button', { class: 'ikincil', text: '+', 'aria-label': 'Artır', onclick: () => ayarla(d.teklif + 1) })),
-      el('div', { class: 'hizli' }, [1, 2, 3, 5, 8, 10].filter(n => n <= ust).map(n =>
+      el('div', { class: 'hizli' }, [1, 2, 3, 5, 10, 15, 20].filter(n => n <= ust).map(n =>
         el('button', { class: 'ikincil', text: n + ' TL', onclick: () => ayarla(n) }))),
       el('div', { class: 'al-butonlar' }, alBtn(A, 'a', maxA), alBtn(B, 'b', maxB)),
       el('button', { class: 'ikincil tam', style: 'margin-top:8px', text: 'Vazgeç (başka kişi seç)', onclick: () => { d.aktif = null; yenidenCiz(); } })
