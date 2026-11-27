@@ -470,7 +470,7 @@ function kurulumEkrani(sifre, kisiler) {
   ekran(
     el('div', { class: 'ust' }, el('h1', { text: 'Oyun Kur' }), el('span', { class: 'rozet', text: `${kisiler.length} kişi` })),
     el('div', { class: 'kart' },
-      el('p', { class: 'soluk', text: `Her takımın ${BUTCE} TL bütçesi var ve açık artırmayla ${KISI} kişi alıyor. Her takımın 1 joker hakkı var: jokerle kişi açık artırmasız, bedavaya alınır. En yüksek toplam puanı toplayan takım kazanır. Kimin kaç puan olduğu görünmez.` }),
+      el('p', { class: 'soluk', text: `Her takımın ${BUTCE} TL bütçesi var ve açık artırmayla ${KISI} kişi alıyor. Her takımın 1 joker hakkı var: karşı takımın son teklifiyle eşleşip kişiyi aynı fiyata alır. En yüksek toplam puanı toplayan takım kazanır. Kimin kaç puan olduğu görünmez.` }),
       el('div', { class: 'alan' }, el('label', { text: '1. takımın adı' }), adA),
       el('div', { class: 'alan' }, el('label', { text: '2. takımın adı' }), adB),
       !yeterli ? el('div', { class: 'bant uyari', text: `Oyun için listede en az ${KISI * 2} kişi olmalı. Tabloya kişi ekleyip sayfayı yenile.` }) : null,
@@ -550,7 +550,7 @@ function oyunEkrani(sifre, d, guncelKisiler) {
     for (let i = 0; i < KISI; i++) {
       const k = t.kisiler[i];
       yerler.push(k
-        ? el('li', null, el('span', { text: k.isim }), el('span', { text: k.joker ? '🃏' : k.fiyat + ' TL' }))
+        ? el('li', null, el('span', { text: k.isim }), el('span', { text: (k.joker ? '🃏 ' : '') + k.fiyat + ' TL' }))
         : el('li', { class: 'bos' }, el('span', { text: 'Boş' })));
     }
     return el('div', { class: 'takim ' + harf },
@@ -620,17 +620,24 @@ function oyunEkrani(sifre, d, guncelKisiler) {
         text: bosYer(t) === 0 ? 'takım dolu' : bedava ? 'parası bitti · 0 TL' : `en fazla ${max} TL`
       }));
     };
-    const jokerBtn = (t, harf) => el('button', {
-      class: 'joker ' + harf, disabled: t.joker || bosYer(t) === 0,
-      onclick: () => {
-        if (!confirm(`${t.ad} jokerini kullanıp ${d.aktif} kişisini bedavaya alsın mı?`)) return;
-        const isim = d.aktif;
-        satinAl(t, 0, true);
-        yenidenCiz();
-        flas(`🃏 JOKER!`);
-        toast(`${isim} → ${t.ad} (joker)`);
-      }
-    }, t.joker ? '🃏 Joker kullanıldı' : `🃏 ${t.ad} jokeri`);
+    // Joker: karşı takımın son teklifiyle (ekrandaki teklif) eşleşip kişiyi aynı fiyata alır.
+    // Jokeri kullanan takımın o kadar parası olmalı; para onun bütçesinden düşer.
+    const jokerBtn = (t, harf) => {
+      const rakip = d.takimlar[harf === 'a' ? 1 : 0];
+      const yetmez = kalanPara(t) < d.teklif;
+      const alt = t.joker ? 'kullanıldı' : bosYer(t) === 0 ? 'takım dolu' : yetmez ? `${d.teklif} TL için para yetmiyor` : `${d.teklif} TL'ye eşleş`;
+      return el('button', {
+        class: 'joker ' + harf, disabled: t.joker || bosYer(t) === 0 || yetmez,
+        onclick: () => {
+          const fiyat = d.teklif, isim = d.aktif;
+          if (!confirm(`${rakip.ad} ${fiyat} TL dedi.\n${t.ad} jokerini kullanıp ${isim} kişisini ${fiyat} TL'ye alsın mı?`)) return;
+          satinAl(t, fiyat, true);
+          yenidenCiz();
+          flas('🃏 JOKER!');
+          toast(`${isim} → ${t.ad} (joker, ${fiyat} TL)`);
+        }
+      }, `🃏 ${t.ad} jokeri`, el('small', { text: alt }));
+    };
 
     orta = el('div', { class: 'kart artirma' },
       el('div', { class: 'soluk', style: 'text-align:center', text: 'Açık artırmada' }),
@@ -749,7 +756,7 @@ function sonucEkrani(sifre, d, tekrarIzle) {
   const kazananYazi = el('div', { class: 'kazanan-yazi' });
   const kadro = (t, harf) => el('div', { class: 'sonuc-takim ' + harf },
     el('div', { class: 'ad', text: t.ad }),
-    el('ul', null, t.kisiler.map(k => el('li', null, el('span', { text: k.isim }), el('span', { text: k.joker ? '🃏' : k.fiyat + ' TL' })))));
+    el('ul', null, t.kisiler.map(k => el('li', null, el('span', { text: k.isim }), el('span', { text: (k.joker ? '🃏 ' : '') + k.fiyat + ' TL' })))));
   const kadrolar = el('div', { class: 'kadrolar' }, kadro(A, 'a'), kadro(B, 'b'));
   const butonlar = el('div', { class: 'sahne-butonlar' },
     el('button', { class: 'ikincil tam', text: '🔁 Tekrar izle', onclick: () => sonucEkrani(sifre, d, true) }),
