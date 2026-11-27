@@ -178,3 +178,45 @@ label { display: block; font-size: .88rem; font-weight: 600; margin: 0 0 6px; co
   pointer-events: none; transition: all .2s; max-width: calc(100% - 32px); text-align: center; z-index: 10;
 }
 #toast.goster { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* Joker */
+.joker-durum { font-size: .78rem; font-weight: 600; color: var(--uyari); margin: -4px 0 8px; }
+.joker-durum.kullanildi { color: var(--soluk); text-decoration: line-through; }
+.joker-butonlar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.joker-butonlar button { background: var(--uyari-acik); color: var(--uyari); border: 1px dashed var(--uyari); min-height: 42px; font-size: .88rem; }
+.flas { position: fixed; inset: 0; display: grid; place-items: center; z-index: 20; pointer-events: none; background: rgba(0,0,0,.45); animation: flas 1.2s ease forwards; }
+.flas span { font-size: 3.4rem; font-weight: 900; color: #fff; text-shadow: 0 4px 24px rgba(0,0,0,.5); animation: zipla .6s cubic-bezier(.2,1.6,.4,1); }
+@keyframes flas { 0% { opacity: 0 } 12% { opacity: 1 } 75% { opacity: 1 } 100% { opacity: 0 } }
+@keyframes zipla { from { transform: scale(.3) rotate(-12deg); } to { transform: scale(1) rotate(0); } }
+
+/* Sonuç sahnesi */
+.sahne { text-align: center; }
+.sahne-baslik { font-size: 1.5rem; font-weight: 800; margin: 8px 0 0; min-height: 2.2rem; }
+.geri-sayim { position: relative; height: 0; }
+.geri-sayim span { position: absolute; left: 0; right: 0; top: 110px; z-index: 3; font-size: 8rem; font-weight: 900; color: var(--ana); animation: sayac 1s ease forwards; }
+@keyframes sayac { 0% { transform: scale(2.4); opacity: 0 } 20% { transform: scale(1); opacity: 1 } 80% { opacity: 1 } 100% { transform: scale(.6); opacity: 0 } }
+.barlar { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; height: 380px; margin: 12px 8px 8px; }
+.bar-sutun { display: flex; flex-direction: column; align-items: center; height: 100%; min-width: 0; transition: opacity .6s; }
+.bar-sutun .tac { font-size: 2.4rem; height: 2.8rem; opacity: 0; transform: translateY(24px) scale(.4); transition: all .6s cubic-bezier(.2,1.6,.4,1); }
+.bar-deger { font-size: 2.3rem; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1.1; margin-bottom: 6px; }
+.bar-kap { width: 100%; max-width: 120px; flex: 1; display: flex; align-items: flex-end; border-radius: 16px; background: var(--kart); border: 1px solid var(--cizgi); overflow: hidden; }
+.bar-dolgu { position: relative; width: 100%; height: 0; border-radius: 12px 12px 0 0; }
+.bar-dolgu::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(255,255,255,.28), transparent 65%); }
+.bar-sutun.a .bar-dolgu { background: var(--a); }
+.bar-sutun.b .bar-dolgu { background: var(--b); }
+.bar-sutun.a .bar-deger, .bar-sutun.a .bar-ad { color: var(--a); }
+.bar-sutun.b .bar-deger, .bar-sutun.b .bar-ad { color: var(--b); }
+.bar-ad { font-weight: 700; margin-top: 8px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-sutun.kazanan .tac { opacity: 1; transform: none; animation: tac 1.2s ease-in-out .6s infinite; }
+.bar-sutun.kazanan .bar-kap { box-shadow: 0 0 0 3px #facc15, 0 0 36px rgba(250,204,21,.7); }
+.bar-sutun.kaybeden { opacity: .45; }
+@keyframes tac { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-6px) } }
+.sahne.gerilim .barlar { animation: titre .1s linear infinite; }
+.sahne.gerilim .sahne-baslik { animation: nabiz .5s ease-in-out infinite; }
+@keyframes titre { 0%, 100% { transform: translateX(0) } 25% { transform: translateX(-3px) } 75% { transform: translateX(3px) } }
+@keyframes nabiz { 0%, 100% { transform: scale(1) } 50% { transform: scale(1.08) } }
+.kazanan-yazi.goster { animation: zipla .6s cubic-bezier(.2,1.6,.4,1); }
+.kadrolar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0 16px; opacity: 0; transition: opacity .8s .3s; }
+.sahne-butonlar { display: grid; gap: 8px; opacity: 0; transition: opacity .8s .6s; }
+.kadrolar.goster, .sahne-butonlar.goster { opacity: 1; }
+#konfeti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 30; }

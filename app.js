@@ -400,16 +400,47 @@ function adminEkrani(sifre, veri) {
 
 /* ================== OYUN ================== */
 const OYUN_ANAHTAR = 'oyun_durum';
+const SONUC_CARPAN = 2;
+
+/* ---- Rastgelelik: kriptografik, eşit olasılıklı ---- */
+function rastgeleSayi(n) {
+  if (window.crypto && crypto.getRandomValues) {
+    const sinir = Math.floor(0x100000000 / n) * n;
+    const a = new Uint32Array(1);
+    do { crypto.getRandomValues(a); } while (a[0] >= sinir);
+    return a[0] % n;
+  }
+  return Math.floor(Math.random() * n);
+}
+function karistir(liste) {
+  const a = liste.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = rastgeleSayi(i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+/** Kişileri karıştırır; önceki oyunda ilk çıkanlar listenin ilk yarısına düşerse arka yarıya kaydırılır. */
+function siraOlustur(havuz) {
+  const sira = karistir(havuz);
+  const onceki = new Set(depo.al('son_ilkler', []));
+  const yari = Math.floor(sira.length / 2);
+  for (let i = 0; i < yari; i++) {
+    if (!onceki.has(sira[i])) continue;
+    for (let deneme = 0; deneme < 10; deneme++) {
+      const j = yari + rastgeleSayi(sira.length - yari);
+      if (!onceki.has(sira[j])) { [sira[i], sira[j]] = [sira[j], sira[i]]; break; }
+    }
+  }
+  return sira;
+}
 
 function oyunAc() {
   sifreliAc({
     anahtar: 'sifre_oyun',
     baslik: '20 TL Bütçe',
     aciklama: 'Açık artırma oyununu kurmak için şifreyi gir.',
-    yukle: async (sifre) => {
-      // Devam eden oyun varsa sunucuya gitmeden açabilmek için yine de şifreyi doğrula
-      return api('oyunKisiler', { sifre });
-    },
+    yukle: (sifre) => api('oyunKisiler', { sifre }),
     goster: (veri, sifre) => {
       const d = depo.al(OYUN_ANAHTAR, null);
       if (d && d.asama) return oyunEkrani(sifre, d, veri.kisiler);
@@ -421,8 +452,10 @@ function oyunAc() {
 function yeniDurum(adA, adB, havuz) {
   return {
     asama: 'oyun',
-    takimlar: [{ ad: adA, kisiler: [] }, { ad: adB, kisiler: [] }],
+    takimlar: [{ ad: adA, kisiler: [], joker: false }, { ad: adB, kisiler: [], joker: false }],
     havuz,
+    sira: siraOlustur(havuz),
+    ilkler: [],
     aktif: null,
     teklif: 1,
     gecmis: [],
@@ -437,7 +470,7 @@ function kurulumEkrani(sifre, kisiler) {
   ekran(
     el('div', { class: 'ust' }, el('h1', { text: 'Oyun Kur' }), el('span', { class: 'rozet', text: `${kisiler.length} kişi` })),
     el('div', { class: 'kart' },
-      el('p', { class: 'soluk', text: `Her takımın ${BUTCE} TL bütçesi var ve açık artırmayla ${KISI} kişi alıyor. En yüksek toplam puanı toplayan takım kazanır. Kimin kaç puan olduğu görünmez.` }),
+      el('p', { class: 'soluk', text: `Her takımın ${BUTCE} TL bütçesi var ve açık artırmayla ${KISI} kişi alıyor. Her takımın 1 joker hakkı var: jokerle kişi açık artırmasız, bedavaya alınır. En yüksek toplam puanı toplayan takım kazanır. Kimin kaç puan olduğu görünmez.` }),
       el('div', { class: 'alan' }, el('label', { text: '1. takımın adı' }), adA),
       el('div', { class: 'alan' }, el('label', { text: '2. takımın adı' }), adB),
       !yeterli ? el('div', { class: 'bant uyari', text: `Oyun için listede en az ${KISI * 2} kişi olmalı. Tabloya kişi ekleyip sayfayı yenile.` }) : null,
@@ -462,13 +495,30 @@ function enFazlaTeklif(t) { return bosYer(t) <= 0 ? 0 : kalanPara(t); }
 // Parası bitmiş ama boş yeri olan takım kalan kişileri 0 TL'ye alır
 function parasiBitti(t) { return bosYer(t) > 0 && kalanPara(t) <= 0; }
 
+function titret(desen) { try { if (navigator.vibrate) navigator.vibrate(desen); } catch (e) { /* yok say */ } }
+
+function flas(yazi) {
+  const f = el('div', { class: 'flas' }, el('span', { text: yazi }));
+  document.body.append(f);
+  titret([60, 40, 120]);
+  setTimeout(() => f.remove(), 1200);
+}
+
 function oyunEkrani(sifre, d, guncelKisiler) {
   const kaydet = () => depo.koy(OYUN_ANAHTAR, d);
   const yenidenCiz = () => { kaydet(); oyunEkrani(sifre, d, guncelKisiler); };
 
-  // Tabloya sonradan eklenen kişileri havuza kat
+  // Eski kayıtlarla uyumluluk
+  if (!d.sira) d.sira = siraOlustur(d.havuz);
+  if (!d.ilkler) d.ilkler = [];
+
+  // Tabloya sonradan eklenen kişileri havuza ve sıraya rastgele bir yere kat
   if (guncelKisiler) {
-    guncelKisiler.forEach(k => { if (!d.havuz.includes(k)) d.havuz.push(k); });
+    guncelKisiler.forEach(k => {
+      if (d.havuz.includes(k)) return;
+      d.havuz.push(k);
+      d.sira.splice(rastgeleSayi(d.sira.length + 1), 0, k);
+    });
   }
 
   if (d.asama === 'sonuc') return sonucEkrani(sifre, d);
@@ -479,17 +529,34 @@ function oyunEkrani(sifre, d, guncelKisiler) {
   const bitti = bosYer(A) === 0 && bosYer(B) === 0;
   ayrilUyarisi = () => d.gecmis.length > 0;
 
+  function kisiSec(isim) {
+    d.aktif = isim; d.teklif = 1;
+    if (d.ilkler.length < KISI && !d.ilkler.includes(isim)) {
+      d.ilkler.push(isim);
+      depo.koy('son_ilkler', d.ilkler);
+    }
+    yenidenCiz();
+  }
+
+  function satinAl(t, fiyat, joker) {
+    t.kisiler.push({ isim: d.aktif, fiyat, joker: !!joker });
+    if (joker) t.joker = true;
+    d.gecmis.push({ takim: d.takimlar.indexOf(t), joker: !!joker });
+    d.aktif = null; d.teklif = 1;
+  }
+
   function takimKarti(t, harf) {
     const yerler = [];
     for (let i = 0; i < KISI; i++) {
       const k = t.kisiler[i];
       yerler.push(k
-        ? el('li', null, el('span', { text: k.isim }), el('span', { text: k.fiyat + ' TL' }))
+        ? el('li', null, el('span', { text: k.isim }), el('span', { text: k.joker ? '🃏' : k.fiyat + ' TL' }))
         : el('li', { class: 'bos' }, el('span', { text: 'Boş' })));
     }
     return el('div', { class: 'takim ' + harf },
       el('div', { class: 'takim-ad', text: t.ad }),
       el('div', { class: 'butce' }, kalanPara(t) + ' TL ', el('small', { text: 'kaldı' })),
+      el('div', { class: 'joker-durum' + (t.joker ? ' kullanildi' : ''), text: t.joker ? '🃏 Joker kullanıldı' : '🃏 Joker hazır' }),
       el('ul', { class: 'yerler' }, yerler)
     );
   }
@@ -517,18 +584,21 @@ function oyunEkrani(sifre, d, guncelKisiler) {
       btn);
   } else if (!d.aktif) {
     const sec = el('select', null,
-      el('option', { value: '', text: `— Kişi seç (${musait.length} kişi) —` }),
-      musait.map(k => el('option', { value: k, text: k })));
-    sec.addEventListener('change', () => { if (sec.value) { d.aktif = sec.value; d.teklif = 1; yenidenCiz(); } });
+      el('option', { value: '', text: `— Listeden seç (${musait.length} kişi) —` }),
+      musait.slice().sort((x, y) => x.localeCompare(y, 'tr')).map(k => el('option', { value: k, text: k })));
+    sec.addEventListener('change', () => { if (sec.value) kisiSec(sec.value); });
     orta = el('div', { class: 'kart' },
       el('h2', { text: 'Sıradaki kişi' }),
       musait.length === 0
         ? el('div', { class: 'bant uyari', text: 'Satılacak kişi kalmadı. Tabloya kişi ekleyip sayfayı yenileyin ya da son satışları geri alın.' })
-        : [el('div', { class: 'alan' }, sec),
-          el('button', {
-            class: 'tam ikincil', text: '🎲 Rastgele seç',
-            onclick: () => { d.aktif = musait[Math.floor(Math.random() * musait.length)]; d.teklif = 1; yenidenCiz(); }
-          })]
+        : [el('button', {
+            class: 'tam', text: '🎲 Rastgele çek', style: 'margin-bottom:10px',
+            onclick: () => {
+              const siradaki = d.sira.find(k => !satilan.has(k) && musait.includes(k)) || musait[rastgeleSayi(musait.length)];
+              kisiSec(siradaki);
+            }
+          }),
+          el('div', { class: 'alan', style: 'margin:0' }, sec)]
     );
   } else {
     const maxA = enFazlaTeklif(A), maxB = enFazlaTeklif(B);
@@ -542,16 +612,25 @@ function oyunEkrani(sifre, d, guncelKisiler) {
         class: harf, disabled: bosYer(t) === 0 || (!bedava && d.teklif > max),
         onclick: () => {
           const fiyat = bedava ? 0 : d.teklif;
-          t.kisiler.push({ isim: d.aktif, fiyat });
-          d.gecmis.push({ takim: harf === 'a' ? 0 : 1 });
           toast(`${d.aktif} → ${t.ad} (${fiyat} TL)`);
-          d.aktif = null; d.teklif = 1;
+          satinAl(t, fiyat, false);
           yenidenCiz();
         }
       }, `${t.ad} aldı`, el('small', {
         text: bosYer(t) === 0 ? 'takım dolu' : bedava ? 'parası bitti · 0 TL' : `en fazla ${max} TL`
       }));
     };
+    const jokerBtn = (t, harf) => el('button', {
+      class: 'joker ' + harf, disabled: t.joker || bosYer(t) === 0,
+      onclick: () => {
+        if (!confirm(`${t.ad} jokerini kullanıp ${d.aktif} kişisini bedavaya alsın mı?`)) return;
+        const isim = d.aktif;
+        satinAl(t, 0, true);
+        yenidenCiz();
+        flas(`🃏 JOKER!`);
+        toast(`${isim} → ${t.ad} (joker)`);
+      }
+    }, t.joker ? '🃏 Joker kullanıldı' : `🃏 ${t.ad} jokeri`);
 
     orta = el('div', { class: 'kart artirma' },
       el('div', { class: 'soluk', style: 'text-align:center', text: 'Açık artırmada' }),
@@ -563,7 +642,15 @@ function oyunEkrani(sifre, d, guncelKisiler) {
       el('div', { class: 'hizli' }, [1, 2, 3, 5, 10, 15, 20].filter(n => n <= ust).map(n =>
         el('button', { class: 'ikincil', text: n + ' TL', onclick: () => ayarla(n) }))),
       el('div', { class: 'al-butonlar' }, alBtn(A, 'a', maxA), alBtn(B, 'b', maxB)),
-      el('button', { class: 'ikincil tam', style: 'margin-top:8px', text: 'Vazgeç (başka kişi seç)', onclick: () => { d.aktif = null; yenidenCiz(); } })
+      el('div', { class: 'joker-butonlar' }, jokerBtn(A, 'a'), jokerBtn(B, 'b')),
+      el('button', {
+        class: 'ikincil tam', style: 'margin-top:8px', text: 'Vazgeç (sıranın sonuna at)',
+        onclick: () => {
+          const i = d.sira.indexOf(d.aktif);
+          if (i !== -1) { d.sira.splice(i, 1); d.sira.push(d.aktif); }
+          d.aktif = null; yenidenCiz();
+        }
+      })
     );
   }
 
@@ -578,8 +665,10 @@ function oyunEkrani(sifre, d, guncelKisiler) {
         class: 'ikincil', text: '↶ Son satışı geri al', disabled: d.gecmis.length === 0,
         onclick: () => {
           const son = d.gecmis.pop();
-          const k = d.takimlar[son.takim].kisiler.pop();
-          d.aktif = k.isim; d.teklif = k.fiyat;
+          const t = d.takimlar[son.takim];
+          const k = t.kisiler.pop();
+          if (son.joker) t.joker = false;
+          d.aktif = k.isim; d.teklif = Math.max(1, k.fiyat);
           toast('Geri alındı: ' + k.isim);
           yenidenCiz();
         }
@@ -597,51 +686,147 @@ function oyunEkrani(sifre, d, guncelKisiler) {
   );
 }
 
-function sonucEkrani(sifre, d) {
+/* ================== SONUÇ ================== */
+function konfeti(renkler) {
+  const c = el('canvas', { id: 'konfeti' });
+  document.body.append(c);
+  const ctx = c.getContext('2d');
+  const oran = window.devicePixelRatio || 1;
+  const W = c.width = innerWidth * oran, H = c.height = innerHeight * oran;
+  const parcalar = Array.from({ length: 180 }, () => ({
+    x: W / 2 + (Math.random() - .5) * W * .3, y: H * .45,
+    vx: (Math.random() - .5) * 26 * oran, vy: (-Math.random() * 26 - 8) * oran,
+    w: (6 + Math.random() * 6) * oran, h: (10 + Math.random() * 8) * oran,
+    a: Math.random() * Math.PI, va: (Math.random() - .5) * .4,
+    renk: renkler[Math.floor(Math.random() * renkler.length)]
+  }));
+  const bas = performance.now();
+  (function ciz(simdi) {
+    const gecen = simdi - bas;
+    ctx.clearRect(0, 0, W, H);
+    parcalar.forEach(p => {
+      p.vy += .55 * oran; p.vx *= .985; p.x += p.vx; p.y += p.vy; p.a += p.va;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a);
+      ctx.globalAlpha = Math.max(0, 1 - gecen / 4200);
+      ctx.fillStyle = p.renk; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.a * 2)));
+      ctx.restore();
+    });
+    if (gecen < 4200) requestAnimationFrame(ciz); else c.remove();
+  })(bas);
+}
+
+function sonucEkrani(sifre, d, tekrarIzle) {
   ayrilUyarisi = null;
+  document.getElementById('toast').classList.remove('goster');
   const [A, B] = d.takimlar;
-  const { a, b } = d.sonuc;
-  const fmt = (x) => x.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
-  const sayiA = el('div', { class: 'sayi', text: d.animasyon ? '0' : fmt(a) });
-  const sayiB = el('div', { class: 'sayi', text: d.animasyon ? '0' : fmt(b) });
-  const kazananYazi = el('div', { class: 'kazanan-yazi' });
+  const a = d.sonuc.a * SONUC_CARPAN, b = d.sonuc.b * SONUC_CARPAN;
+  const fmt = (x) => x.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const azHareket = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const oynat = (d.animasyon || tekrarIzle) && !azHareket;
 
-  const kart = (t, harf, sayi) => el('div', { class: 'sonuc-takim ' + harf },
-    el('div', { class: 'ad', text: t.ad }), sayi, el('div', { class: 'soluk', text: 'toplam puan' }),
-    el('ul', null, t.kisiler.map(k => el('li', null, el('span', { text: k.isim }), el('span', { text: k.fiyat + ' TL' })))));
-  const kartA = kart(A, 'a', sayiA), kartB = kart(B, 'b', sayiB);
+  // Bar yüksekliği: farkı daha görünür kılmak için düşük değerin altından başlayan ölçek
+  const taban = Math.min(a, b) * 0.6, tavan = Math.max(a, b, 0.0001);
+  // 0 → taban arası barın ilk %12'si, taban → en yüksek değer arası kalan %88'i
+  const yukseklik = (v) => {
+    if (v <= 0) return 0;
+    if (v < taban) return 12 * v / taban;
+    return Math.min(100, 12 + 88 * (v - taban) / Math.max(tavan - taban, 0.0001));
+  };
 
-  function kazananiGoster() {
-    if (a > b) { kazananYazi.textContent = '🏆 ' + A.ad + ' kazandı!'; kartA.classList.add('kazanan'); }
-    else if (b > a) { kazananYazi.textContent = '🏆 ' + B.ad + ' kazandı!'; kartB.classList.add('kazanan'); }
-    else kazananYazi.textContent = '🤝 Berabere!';
+  function sutun(t, harf) {
+    const deger = el('div', { class: 'bar-deger', text: oynat ? '0,0' : fmt(harf === 'a' ? a : b) });
+    const dolgu = el('div', { class: 'bar-dolgu' });
+    const s = el('div', { class: 'bar-sutun ' + harf },
+      el('div', { class: 'tac', text: '👑' }),
+      deger,
+      el('div', { class: 'bar-kap' }, dolgu),
+      el('div', { class: 'bar-ad', text: t.ad }));
+    return { s, deger, dolgu };
   }
-
-  ekran(el('div', { class: 'sonuc' },
-    el('h1', { text: 'Sonuç' }),
-    el('div', { class: 'sonuc-takimlar' }, kartA, kartB),
-    kazananYazi,
+  const sA = sutun(A, 'a'), sB = sutun(B, 'b');
+  const geriSayim = el('div', { class: 'geri-sayim' });
+  const baslik = el('div', { class: 'sahne-baslik', text: oynat ? 'Puanlar hesaplanıyor…' : 'Sonuç' });
+  const kazananYazi = el('div', { class: 'kazanan-yazi' });
+  const kadro = (t, harf) => el('div', { class: 'sonuc-takim ' + harf },
+    el('div', { class: 'ad', text: t.ad }),
+    el('ul', null, t.kisiler.map(k => el('li', null, el('span', { text: k.isim }), el('span', { text: k.joker ? '🃏' : k.fiyat + ' TL' })))));
+  const kadrolar = el('div', { class: 'kadrolar' }, kadro(A, 'a'), kadro(B, 'b'));
+  const butonlar = el('div', { class: 'sahne-butonlar' },
+    el('button', { class: 'ikincil tam', text: '🔁 Tekrar izle', onclick: () => sonucEkrani(sifre, d, true) }),
     el('button', {
       class: 'tam', text: 'Yeni oyun',
       onclick: () => { if (!confirm('Yeni oyun başlatılsın mı?')) return; depo.sil(OYUN_ANAHTAR); oyunAc(); }
-    })
-  ));
+    }));
+  const sahne = el('div', { class: 'sahne' }, baslik, geriSayim,
+    el('div', { class: 'barlar' }, sA.s, sB.s), kazananYazi, kadrolar, butonlar);
+  ekran(sahne);
 
-  if (d.animasyon) {
-    d.animasyon = false;
-    depo.koy(OYUN_ANAHTAR, d);
-    const sure = 2200, bas = performance.now();
-    const adim = (simdi) => {
-      const t = Math.min(1, (simdi - bas) / sure);
-      const e = 1 - Math.pow(1 - t, 3);
-      sayiA.textContent = fmt(a * e);
-      sayiB.textContent = fmt(b * e);
-      if (t < 1) requestAnimationFrame(adim); else kazananiGoster();
-    };
-    requestAnimationFrame(adim);
-  } else {
-    kazananiGoster();
+  const ayarla = (s, v) => { s.deger.textContent = fmt(v); s.dolgu.style.height = yukseklik(v) + '%'; };
+
+  function finali() {
+    sahne.classList.remove('gerilim');
+    baslik.textContent = 'Sonuç';
+    ayarla(sA, a); ayarla(sB, b);
+    if (a !== b) {
+      const [kaz, kay, t] = a > b ? [sA, sB, A] : [sB, sA, B];
+      kaz.s.classList.add('kazanan'); kay.s.classList.add('kaybeden');
+      kazananYazi.textContent = '🏆 ' + t.ad + ' kazandı!';
+    } else {
+      kazananYazi.textContent = '🤝 Berabere!';
+    }
+    kazananYazi.classList.add('goster');
+    kadrolar.classList.add('goster');
+    butonlar.classList.add('goster');
   }
+
+  if (!oynat) return finali();
+  if (d.animasyon) { d.animasyon = false; depo.koy(OYUN_ANAHTAR, d); }
+
+  const dusuk = Math.min(a, b), yuksek = Math.max(a, b);
+  const SAYIM = 3000, YUKSELIS = 4500, BEKLE = 1500, FINAL = 2200;
+  const bas = performance.now();
+  let sonSayi = 0, beklemeYazildi = false;
+  const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+  (function kare(simdi) {
+    if (!sahne.isConnected) return;
+    const g = simdi - bas;
+    if (g < SAYIM) {
+      const n = 3 - Math.floor(g / 1000);
+      if (n !== sonSayi) {
+        sonSayi = n; titret(40);
+        geriSayim.replaceChildren(el('span', { text: n }));
+      }
+    } else if (g < SAYIM + YUKSELIS) {
+      if (sonSayi) { sonSayi = 0; geriSayim.replaceChildren(); baslik.textContent = 'Kafa kafaya…'; }
+      const t = (g - SAYIM) / YUKSELIS, e = ease(t);
+      // İki bar birbirini geçerek yükselir, sonunda düşük değerde buluşur
+      const salinim = 0.06 * Math.sin(t * Math.PI * 7) * (1 - t);
+      ayarla(sA, dusuk * e * (1 + salinim));
+      ayarla(sB, dusuk * e * (1 - salinim));
+    } else if (g < SAYIM + YUKSELIS + BEKLE) {
+      if (!beklemeYazildi) {
+        beklemeYazildi = true;
+        ayarla(sA, dusuk); ayarla(sB, dusuk);
+        baslik.textContent = a === b ? 'İnanılmaz…' : 'Ve kazanan…';
+        sahne.classList.add('gerilim');
+        titret([30, 60, 30, 60, 30]);
+      }
+    } else if (g < SAYIM + YUKSELIS + BEKLE + FINAL && a !== b) {
+      sahne.classList.remove('gerilim');
+      const t = (g - SAYIM - YUKSELIS - BEKLE) / FINAL, e = 1 - Math.pow(1 - t, 4);
+      const v = dusuk + (yuksek - dusuk) * e;
+      ayarla(a > b ? sA : sB, v);
+    } else {
+      finali();
+      titret([100, 50, 200]);
+      const css = getComputedStyle(document.documentElement);
+      const takimRengi = css.getPropertyValue(a > b ? '--a' : a < b ? '--b' : '--ana').trim();
+      konfeti([takimRengi, '#facc15', '#f97316', '#22c55e', '#ffffff']);
+      return;
+    }
+    requestAnimationFrame(kare);
+  })(bas);
 }
 
 rota();
