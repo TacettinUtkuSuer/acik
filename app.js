@@ -436,6 +436,31 @@ function siraOlustur(havuz) {
   return sira;
 }
 
+/* ---- Oyunda soyadlar kısaltılır: "Ahmet Yılmaz" → "Ahmet Y." ---- */
+function kisalt(isim, harf) {
+  const p = String(isim).trim().split(/\s+/);
+  if (p.length < 2) return p[0] || '';
+  const soyad = p.pop();
+  return p.join(' ') + ' ' + soyad.charAt(0).toLocaleUpperCase('tr') + soyad.slice(1, harf) + (harf < soyad.length ? '.' : '');
+}
+let kisaAdOnbellek = { anahtar: '', adlar: {} };
+/** İsmin oyunda görünen hali. Aynı kısaltmaya düşen isimler ayrışana kadar soyadından daha çok harf gösterilir. */
+function kisaAd(isim, havuz) {
+  const anahtar = havuz.join('\n');
+  if (kisaAdOnbellek.anahtar !== anahtar) {
+    const ayni = (x, y, h) => kisalt(x, h).toLocaleLowerCase('tr') === kisalt(y, h).toLocaleLowerCase('tr');
+    const adlar = {};
+    havuz.forEach(n => {
+      const soyadUzunluk = (String(n).trim().split(/\s+/).pop() || '').length;
+      let h = 1;
+      while (h < soyadUzunluk && havuz.some(m => m !== n && ayni(m, n, h))) h++;
+      adlar[n] = kisalt(n, h);
+    });
+    kisaAdOnbellek = { anahtar, adlar };
+  }
+  return kisaAdOnbellek.adlar[isim] || kisalt(isim, 1);
+}
+
 function oyunAc() {
   sifreliAc({
     anahtar: 'sifre_oyun',
@@ -524,6 +549,7 @@ function oyunEkrani(sifre, d, guncelKisiler) {
 
   if (d.asama === 'sonuc') return sonucEkrani(sifre, d);
 
+  const ad = (x) => kisaAd(x, d.havuz);
   const [A, B] = d.takimlar;
   const satilan = new Set([...A.kisiler, ...B.kisiler].map(k => k.isim));
   const musait = d.havuz.filter(k => !satilan.has(k));
@@ -564,7 +590,7 @@ function oyunEkrani(sifre, d, guncelKisiler) {
     for (let i = 0; i < KISI; i++) {
       const k = t.kisiler[i];
       yerler.push(k
-        ? el('li', null, el('span', { text: k.isim }), el('span', { text: (k.joker ? '🃏 ' : '') + k.fiyat + ' TL' }))
+        ? el('li', null, el('span', { text: ad(k.isim) }), el('span', { text: (k.joker ? '🃏 ' : '') + k.fiyat + ' TL' }))
         : el('li', { class: 'bos' }, el('span', { text: 'Boş' })));
     }
     return el('div', { class: 'takim ' + harf },
@@ -600,7 +626,7 @@ function oyunEkrani(sifre, d, guncelKisiler) {
   } else if (!d.aktif) {
     const sec = el('select', null,
       el('option', { value: '', text: `— Listeden seç (${musait.length} kişi) —` }),
-      musait.slice().sort((x, y) => x.localeCompare(y, 'tr')).map(k => el('option', { value: k, text: k })));
+      musait.slice().sort((x, y) => ad(x).localeCompare(ad(y), 'tr')).map(k => el('option', { value: k, text: ad(k) })));
     sec.addEventListener('change', () => { if (sec.value) kisiSec(sec.value); });
     orta = el('div', { class: 'kart' },
       el('h2', { text: 'Sıradaki kişi' }),
@@ -627,7 +653,7 @@ function oyunEkrani(sifre, d, guncelKisiler) {
         class: harf, disabled: bosYer(t) === 0 || (!bedava && d.teklif > max),
         onclick: () => {
           const fiyat = bedava ? 0 : d.teklif;
-          toast(`${d.aktif} → ${t.ad} (${fiyat} TL)`);
+          toast(`${ad(d.aktif)} → ${t.ad} (${fiyat} TL)`);
           satinAl(t, fiyat, false);
           yenidenCiz();
         }
@@ -648,11 +674,11 @@ function oyunEkrani(sifre, d, guncelKisiler) {
         onclick: () => {
           const fiyat = jokerFiyati, isim = d.aktif;
           const not = d.teklif < JOKER_EN_AZ ? ` (joker en az ${JOKER_EN_AZ} TL)` : '';
-          if (!confirm(`${rakip.ad} ${d.teklif} TL dedi.\n${t.ad} jokerini kullanıp ${isim} kişisini ${fiyat} TL'ye${not} alsın mı?`)) return;
+          if (!confirm(`${rakip.ad} ${d.teklif} TL dedi.\n${t.ad} jokerini kullanıp ${ad(isim)} kişisini ${fiyat} TL'ye${not} alsın mı?`)) return;
           satinAl(t, fiyat, true);
           yenidenCiz();
           flas('🃏 JOKER!');
-          toast(`${isim} → ${t.ad} (joker, ${fiyat} TL)`);
+          toast(`${ad(isim)} → ${t.ad} (joker, ${fiyat} TL)`);
         }
       }, `🃏 ${t.ad} jokeri`, el('small', { text: alt }));
     };
@@ -660,14 +686,14 @@ function oyunEkrani(sifre, d, guncelKisiler) {
     const pasBtn = (t) => el('button', {
       disabled: t.pas || musait.length < 2,
       onclick: () => {
-        if (!confirm(`${t.ad} pas hakkını kullanıp ${d.aktif} yerine rastgele yeni birini çeksin mi?`)) return;
+        if (!confirm(`${t.ad} pas hakkını kullanıp ${ad(d.aktif)} yerine rastgele yeni birini çeksin mi?`)) return;
         pasGec(t);
       }
     }, `⏭ ${t.ad} pası`, el('small', { text: t.pas ? 'kullanıldı' : musait.length < 2 ? 'başka kişi yok' : 'yeni kişi çek' }));
 
     orta = el('div', { class: 'kart artirma' },
       el('div', { class: 'soluk', style: 'text-align:center', text: 'Açık artırmada' }),
-      el('div', { class: 'aktif-ad', text: d.aktif }),
+      el('div', { class: 'aktif-ad', text: ad(d.aktif) }),
       el('div', { class: 'stepper' },
         el('button', { class: 'ikincil', text: '−', 'aria-label': 'Azalt', onclick: () => ayarla(d.teklif - 1) }),
         el('div', null, deger, el('div', { class: 'soluk', style: 'text-align:center;margin-top:-6px', text: 'TL' })),
@@ -703,13 +729,13 @@ function oyunEkrani(sifre, d, guncelKisiler) {
           if (son.tip === 'pas') {
             t.pas = false;
             d.aktif = son.onceki; d.teklif = son.teklif || 1;
-            toast('Pas geri alındı: ' + son.onceki);
+            toast('Pas geri alındı: ' + ad(son.onceki));
             return yenidenCiz();
           }
           const k = t.kisiler.pop();
           if (son.joker) t.joker = false;
           d.aktif = k.isim; d.teklif = Math.max(1, k.fiyat);
-          toast('Geri alındı: ' + k.isim);
+          toast('Geri alındı: ' + ad(k.isim));
           yenidenCiz();
         }
       }),
@@ -758,6 +784,7 @@ function konfeti(renkler) {
 function sonucEkrani(sifre, d, tekrarIzle) {
   ayrilUyarisi = null;
   document.getElementById('toast').classList.remove('goster');
+  const ad = (x) => kisaAd(x, d.havuz);
   const [A, B] = d.takimlar;
   const a = d.sonuc.a * SONUC_CARPAN, b = d.sonuc.b * SONUC_CARPAN;
   const fmt = (x) => x.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -789,7 +816,7 @@ function sonucEkrani(sifre, d, tekrarIzle) {
   const kazananYazi = el('div', { class: 'kazanan-yazi' });
   const kadro = (t, harf) => el('div', { class: 'sonuc-takim ' + harf },
     el('div', { class: 'ad', text: t.ad }),
-    el('ul', null, t.kisiler.map(k => el('li', null, el('span', { text: k.isim }), el('span', { text: (k.joker ? '🃏 ' : '') + k.fiyat + ' TL' })))));
+    el('ul', null, t.kisiler.map(k => el('li', null, el('span', { text: ad(k.isim) }), el('span', { text: (k.joker ? '🃏 ' : '') + k.fiyat + ' TL' })))));
   const kadrolar = el('div', { class: 'kadrolar' }, kadro(A, 'a'), kadro(B, 'b'));
   const butonlar = el('div', { class: 'sahne-butonlar' },
     el('button', { class: 'ikincil tam', text: '🔁 Tekrar izle', onclick: () => sonucEkrani(sifre, d, true) }),
