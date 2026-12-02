@@ -85,9 +85,65 @@ function whatsapp(isim, kod) {
 }
 
 function ekran(...cocuklar) {
+  document.body.dataset.mod = '';
+  tamAdGizle();
   $app.replaceChildren(...cocuklar.flat().filter(c => c !== null && c !== undefined && c !== false));
   window.scrollTo(0, 0);
 }
+
+/* ---- Oyun ekranı yardımcıları ---- */
+function oyunModu() { document.body.dataset.mod = 'oyun'; }
+
+function tamAdGizle() {
+  const i = document.getElementById('tamad');
+  if (i) i.classList.remove('goster');
+}
+/** Basılı tutulduğu sürece köşede küçük yazıyla tam adı gösterir; bırakınca gizler. */
+function basiliTut(hedef, isim) {
+  hedef.addEventListener('pointerdown', (e) => {
+    if (e.button > 0) return;
+    const i = document.getElementById('tamad');
+    if (!i) return;
+    i.textContent = isim;
+    i.classList.add('goster');
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => hedef.addEventListener(ev, tamAdGizle));
+  hedef.addEventListener('contextmenu', e => e.preventDefault());
+  hedef.classList.add('basili-tut');
+  return hedef;
+}
+window.addEventListener('blur', tamAdGizle);
+
+function tamEkranBtn() {
+  const kok = document.documentElement;
+  if (!kok.requestFullscreen) return null;
+  return el('button', {
+    class: 'ikincil kucuk tam-ekran', type: 'button', title: 'Tam ekran',
+    text: document.fullscreenElement ? '⤡ Küçült' : '⛶ Tam ekran',
+    onclick: () => { if (document.fullscreenElement) document.exitFullscreen(); else kok.requestFullscreen().catch(() => {}); }
+  });
+}
+document.addEventListener('fullscreenchange', () => {
+  document.querySelectorAll('.tam-ekran').forEach(b => { b.textContent = document.fullscreenElement ? '⤡ Küçült' : '⛶ Tam ekran'; });
+});
+
+// PC klavye kısayolları (sadece oyun ekranında)
+document.addEventListener('keydown', (e) => {
+  if (document.body.dataset.mod !== 'oyun') return;
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName || '')) return;
+  const k = (e.key || '').toLowerCase();
+  let secici = null;
+  if ((e.ctrlKey || e.metaKey) && k === 'z') secici = '[data-kisa=geri]';
+  else if (e.ctrlKey || e.metaKey || e.altKey) return;
+  else if (k === 'arrowup' || k === '+') secici = '[aria-label=Artır]';
+  else if (k === 'arrowdown' || k === '-') secici = '[aria-label=Azalt]';
+  else if (k === 'a') secici = '.al-butonlar .a';
+  else if (k === 'b') secici = '.al-butonlar .b';
+  else if (k === 'r') secici = '[data-kisa=rastgele]';
+  if (!secici) return;
+  const b = document.querySelector(secici);
+  if (b && !b.disabled) { e.preventDefault(); b.click(); }
+});
 
 function hataEkrani(mesaj, tekrarFn) {
   ekran(el('div', { class: 'giris' },
@@ -388,6 +444,8 @@ function adminEkrani(sifre, veri) {
           el('div', { class: 'soluk', text: veri.kilitli ? 'Kilitli — puanlar değiştirilemez' : 'Açık — herkes puan verebilir' })),
         kilitBtn)
     ),
+    oyunDisiKarti(sifre, veri, yenile),
+    istatistikKarti(veri.istatistik),
     el('div', { class: 'kart' },
       el('div', { class: 'anahtar', style: 'margin-bottom:4px' },
         el('h2', { text: `Linkler (${verenSayisi}/${veri.linkler.length} oy verdi)`, style: 'margin:0' }),
@@ -396,6 +454,132 @@ function adminEkrani(sifre, veri) {
     ),
     el('p', { class: 'soluk', text: `Listede ${veri.kisiler.length} kişi var. Yeni kişiyi tablonun A sütununun sonuna eklemen yeterli.` })
   );
+}
+
+/* ---- Admin: oyun dışı kişiler ---- */
+function oyunDisiKarti(sifre, veri, yenile) {
+  const kisiler = [...new Set(veri.kisiler)];
+  const enAz = veri.oyundaEnAz || 10;
+  const kayitli = new Set(veri.oyunDisi || []);
+  const secili = new Set(kayitli);
+  const sayac = el('div', { class: 'soluk' });
+  const kaydetBtn = el('button', { class: 'tam', text: 'Kaydet', style: 'margin-top:12px' });
+  const kutular = [];
+
+  const satirlar = kisiler.map(isim => {
+    const kutu = el('input', {
+      type: 'checkbox', checked: secili.has(isim),
+      onchange: () => { if (kutu.checked) secili.add(isim); else secili.delete(isim); guncelle(); }
+    });
+    kutular.push({ isim, kutu });
+    return el('label', { class: 'disi-satir', 'data-ad': isim.toLocaleLowerCase('tr') }, kutu, el('span', { text: isim }));
+  });
+
+  function guncelle() {
+    const oyunda = kisiler.length - secili.size;
+    sayac.textContent = `Oyunda ${oyunda} kişi · Oyun dışı ${secili.size} kişi`;
+    kutular.forEach(({ isim, kutu }) => {
+      kutu.disabled = !secili.has(isim) && oyunda <= enAz;
+      kutu.parentElement.classList.toggle('kapali', kutu.disabled);
+    });
+    const degisti = secili.size !== kayitli.size || [...secili].some(x => !kayitli.has(x));
+    kaydetBtn.disabled = !degisti;
+  }
+
+  kaydetBtn.addEventListener('click', async () => {
+    kaydetBtn.disabled = true; kaydetBtn.textContent = 'Kaydediliyor…';
+    try {
+      await api('oyunDisiKaydet', { sifre, isimler: [...secili] }, 0);
+      toast('Oyun dışı liste kaydedildi');
+      yenile();
+    } catch (e) {
+      toast(e.message);
+      kaydetBtn.textContent = 'Kaydet';
+      guncelle();
+    }
+  });
+
+  let arama = null;
+  if (kisiler.length > 12) {
+    arama = el('div', { class: 'alan', style: 'margin:8px 0' }, el('input', {
+      type: 'search', placeholder: 'İsim ara…',
+      oninput: (e) => {
+        const q = e.target.value.trim().toLocaleLowerCase('tr');
+        satirlar.forEach(s => { s.style.display = !q || s.dataset.ad.includes(q) ? '' : 'none'; });
+      }
+    }));
+  }
+
+  guncelle();
+  return el('div', { class: 'kart' },
+    el('h2', { text: 'Oyun dışı kişiler', style: 'margin-bottom:2px' }),
+    el('p', { class: 'soluk', text: `İşaretlediğin kişiler oyunda listeye gelmez. Değişiklik bir sonraki "Oyunu başlat"ta geçerli olur. Oyunda en az ${enAz} kişi kalmalı.` }),
+    kisiler.length < enAz ? el('div', { class: 'bant uyari', text: `Listede ${enAz} kişiden az kişi var, kimse çıkarılamaz.` }) : null,
+    sayac,
+    arama,
+    el('div', { class: 'disi-liste' }, satirlar),
+    kaydetBtn
+  );
+}
+
+/* ---- Admin: toplu istatistik (kişi puanı göstermez) ---- */
+function istatistikKarti(ist) {
+  if (!ist) return null;
+  const fmt = (x) => x === null || x === undefined ? null : x.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const ortYazi = (g) => g.kisi === 0 ? '—' : fmt(g.ortalama) || `gizli (en az ${ist.esik} kişi)`;
+  const satir = (renk, ad, kisi, ort) => el('tr', null,
+    el('td', null, renk ? el('span', { class: 'renk-nokta ' + renk }) : null, ad),
+    el('td', { text: kisi }), el('td', { text: ort }));
+
+  const tablo = el('table', { class: 'ist-tablo' },
+    el('thead', null, el('tr', null, el('th', { text: 'Grup' }), el('th', { text: 'Kişi' }), el('th', { text: 'Ortalama' }))),
+    el('tbody', null,
+      satir('tum', 'Tüm liste', ist.tum.kisi, ortYazi(ist.tum)),
+      satir('oyunda', 'Oyunda kalanlar', ist.oyunda.kisi, ortYazi(ist.oyunda)),
+      satir('disi', 'Oyun dışı', ist.disi.kisi, ortYazi(ist.disi)),
+      satir(null, 'Hiç oy almamış', ist.oyAlmamis, '—')));
+
+  return el('div', { class: 'kart' },
+    el('h2', { text: 'İstatistik' }),
+    tablo,
+    canEgrisi(ist),
+    el('p', { class: 'soluk', style: 'margin:8px 0 0;font-size:.82rem', text: `Kişi puanları gösterilmez. Ortalamalar 0,5'e yuvarlanır; bir grubun ortalaması en az ${ist.esik} oylanmış kişi varsa görünür. Grafik, tüm listenin ortalama ve yayılımından çizilen çan eğrisidir.` })
+  );
+}
+
+function canEgrisi(ist) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+  const W = 320, H = 150, sol = 16, sag = 304, ust = 14, alt = 122;
+  const x = (v) => sol + (v - 1) / 9 * (sag - sol);
+  const kok = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'can', role: 'img', 'aria-label': 'Puan dağılımı çan eğrisi' });
+
+  const m = ist.tum.ortalama, s = ist.tum.sapma;
+  if (m === null) {
+    const t = svg('text', { x: W / 2, y: H / 2, 'text-anchor': 'middle', class: 'can-yazi' });
+    t.textContent = 'Grafik için yeterli oy yok';
+    kok.append(t);
+    return kok;
+  }
+  // Eksen ve etiketler
+  kok.append(svg('line', { x1: sol, x2: sag, y1: alt, y2: alt, class: 'can-eksen' }));
+  for (let v = 1; v <= 10; v++) {
+    const t = svg('text', { x: x(v), y: alt + 16, 'text-anchor': 'middle', class: 'can-yazi' });
+    t.textContent = v;
+    kok.append(t);
+  }
+  // Eğri
+  const y = (v) => alt - (alt - ust) * Math.exp(-((v - m) ** 2) / (2 * s * s));
+  let d = `M ${x(1)} ${alt}`;
+  for (let i = 0; i <= 90; i++) { const v = 1 + i / 10; d += ` L ${x(v).toFixed(1)} ${y(v).toFixed(1)}`; }
+  d += ` L ${x(10)} ${alt} Z`;
+  kok.append(svg('path', { d, class: 'can-alan' }));
+  // Ortalama çizgileri
+  [['tum', ist.tum.ortalama], ['oyunda', ist.oyunda.ortalama], ['disi', ist.disi.kisi ? ist.disi.ortalama : null]].forEach(([sinif, v]) => {
+    if (v === null || v === undefined) return;
+    kok.append(svg('line', { x1: x(v), x2: x(v), y1: ust - 6, y2: alt, class: 'can-cizgi ' + sinif }));
+  });
+  return kok;
 }
 
 /* ================== OYUN ================== */
@@ -470,7 +654,7 @@ function oyunAc() {
     goster: (veri, sifre) => {
       const d = depo.al(OYUN_ANAHTAR, null);
       if (d && d.asama) return oyunEkrani(sifre, d, veri.kisiler);
-      kurulumEkrani(sifre, veri.kisiler);
+      kurulumEkrani(sifre, veri.kisiler, veri.disiSayisi);
     }
   });
 }
@@ -489,12 +673,12 @@ function yeniDurum(adA, adB, havuz) {
   };
 }
 
-function kurulumEkrani(sifre, kisiler) {
+function kurulumEkrani(sifre, kisiler, disiSayisi) {
   const adA = el('input', { value: 'A Takımı', maxLength: 24 });
   const adB = el('input', { value: 'B Takımı', maxLength: 24 });
   const yeterli = kisiler.length >= KISI * 2;
   ekran(
-    el('div', { class: 'ust' }, el('h1', { text: 'Oyun Kur' }), el('span', { class: 'rozet', text: `${kisiler.length} kişi` })),
+    el('div', { class: 'ust' }, el('h1', { text: 'Oyun Kur' }), el('span', { class: 'rozet', text: `${kisiler.length} kişi` + (disiSayisi ? ` · ${disiSayisi} oyun dışı` : '') })),
     el('div', { class: 'kart' },
       el('p', { class: 'soluk', text: `Her takımın ${BUTCE} TL bütçesi var ve açık artırmayla ${KISI} kişi alıyor. Her takımın 1 pas hakkı (açık artırmadaki kişiyi geçip rastgele yeni birini çekmek) ve 1 joker hakkı var: karşı takımın son teklifiyle eşleşip kişiyi aynı fiyata alır (en az ${JOKER_EN_AZ} TL). En yüksek toplam puanı toplayan takım kazanır. Kimin kaç puan olduğu görünmez.` }),
       el('div', { class: 'alan' }, el('label', { text: '1. takımın adı' }), adA),
@@ -590,7 +774,7 @@ function oyunEkrani(sifre, d, guncelKisiler) {
     for (let i = 0; i < KISI; i++) {
       const k = t.kisiler[i];
       yerler.push(k
-        ? el('li', null, el('span', { text: ad(k.isim) }), el('span', { text: (k.joker ? '🃏 ' : '') + k.fiyat + ' TL' }))
+        ? basiliTut(el('li', null, el('span', { text: ad(k.isim) }), el('span', { text: (k.joker ? '🃏 ' : '') + k.fiyat + ' TL' })), k.isim)
         : el('li', { class: 'bos' }, el('span', { text: 'Boş' })));
     }
     return el('div', { class: 'takim ' + harf },
@@ -633,7 +817,7 @@ function oyunEkrani(sifre, d, guncelKisiler) {
       musait.length === 0
         ? el('div', { class: 'bant uyari', text: 'Satılacak kişi kalmadı. Tabloya kişi ekleyip sayfayı yenileyin ya da son satışları geri alın.' })
         : [el('button', {
-            class: 'tam', text: '🎲 Rastgele çek', style: 'margin-bottom:10px',
+            class: 'tam', text: '🎲 Rastgele çek', style: 'margin-bottom:10px', 'data-kisa': 'rastgele',
             onclick: () => {
               const siradaki = d.sira.find(k => !satilan.has(k) && musait.includes(k)) || musait[rastgeleSayi(musait.length)];
               kisiSec(siradaki);
@@ -693,6 +877,7 @@ function oyunEkrani(sifre, d, guncelKisiler) {
 
     orta = el('div', { class: 'kart artirma' },
       el('div', { class: 'soluk', style: 'text-align:center', text: 'Açık artırmada' }),
+      basiliTut(el('button', { class: 'goz', type: 'button', title: 'Basılı tut: tam ad', 'aria-label': 'Tam adı görmek için basılı tut', text: '👁' }), d.aktif),
       el('div', { class: 'aktif-ad', text: ad(d.aktif) }),
       el('div', { class: 'stepper' },
         el('button', { class: 'ikincil', text: '−', 'aria-label': 'Azalt', onclick: () => ayarla(d.teklif - 1) }),
@@ -717,12 +902,13 @@ function oyunEkrani(sifre, d, guncelKisiler) {
   ekran(
     el('div', { class: 'ust' },
       el('h1', { text: 'Açık Artırma' }),
-      el('span', { class: 'rozet', text: `${A.kisiler.length + B.kisiler.length}/${KISI * 2} satıldı` })),
-    el('div', { class: 'takimlar' }, takimKarti(A, 'a'), takimKarti(B, 'b')),
-    orta,
-    el('div', { class: 'satir', style: 'margin-top:8px' },
+      el('div', { class: 'ust-sag' },
+        tamEkranBtn(),
+        el('span', { class: 'rozet', text: `${A.kisiler.length + B.kisiler.length}/${KISI * 2} satıldı` }))),
+    el('div', { class: 'oyun-izgara' }, takimKarti(A, 'a'), orta, takimKarti(B, 'b')),
+    el('div', { class: 'satir oyun-alt', style: 'margin-top:8px' },
       el('button', {
-        class: 'ikincil', text: '↶ Son işlemi geri al', disabled: d.gecmis.length === 0,
+        class: 'ikincil', text: '↶ Son işlemi geri al', disabled: d.gecmis.length === 0, 'data-kisa': 'geri',
         onclick: () => {
           const son = d.gecmis.pop();
           const t = d.takimlar[son.takim];
@@ -748,8 +934,10 @@ function oyunEkrani(sifre, d, guncelKisiler) {
           oyunAc();
         }
       })
-    )
+    ),
+    el('div', { class: 'kisayol-ipucu', text: 'Kısayollar: R rastgele çek · ↑ ↓ teklif · A / B aldı · Ctrl+Z geri al · 👁 basılı tut: tam ad' })
   );
+  oyunModu();
 }
 
 /* ================== SONUÇ ================== */
@@ -816,7 +1004,7 @@ function sonucEkrani(sifre, d, tekrarIzle) {
   const kazananYazi = el('div', { class: 'kazanan-yazi' });
   const kadro = (t, harf) => el('div', { class: 'sonuc-takim ' + harf },
     el('div', { class: 'ad', text: t.ad }),
-    el('ul', null, t.kisiler.map(k => el('li', null, el('span', { text: ad(k.isim) }), el('span', { text: (k.joker ? '🃏 ' : '') + k.fiyat + ' TL' })))));
+    el('ul', null, t.kisiler.map(k => basiliTut(el('li', null, el('span', { text: ad(k.isim) }), el('span', { text: (k.joker ? '🃏 ' : '') + k.fiyat + ' TL' })), k.isim))));
   const kadrolar = el('div', { class: 'kadrolar' }, kadro(A, 'a'), kadro(B, 'b'));
   const butonlar = el('div', { class: 'sahne-butonlar' },
     el('button', { class: 'ikincil tam', text: '🔁 Tekrar izle', onclick: () => sonucEkrani(sifre, d, true) }),
@@ -824,9 +1012,10 @@ function sonucEkrani(sifre, d, tekrarIzle) {
       class: 'tam', text: 'Yeni oyun',
       onclick: () => { if (!confirm('Yeni oyun başlatılsın mı?')) return; depo.sil(OYUN_ANAHTAR); oyunAc(); }
     }));
-  const sahne = el('div', { class: 'sahne' }, baslik, geriSayim,
-    el('div', { class: 'barlar' }, sA.s, sB.s), kazananYazi, kadrolar, butonlar);
+  const sahne = el('div', { class: 'sahne' }, baslik,
+    el('div', { class: 'barlar' }, sA.s, sB.s, geriSayim), kazananYazi, kadrolar, butonlar);
   ekran(sahne);
+  oyunModu();
 
   const ayarla = (s, v) => { s.deger.textContent = fmt(v); s.dolgu.style.height = yukseklik(v) + '%'; };
 

@@ -216,12 +216,108 @@ label { display: block; font-size: .88rem; font-weight: 600; margin: 0 0 6px; co
 @keyframes titre { 0%, 100% { transform: translateX(0) } 25% { transform: translateX(-3px) } 75% { transform: translateX(3px) } }
 @keyframes nabiz { 0%, 100% { transform: scale(1) } 50% { transform: scale(1.08) } }
 .kazanan-yazi.goster { animation: zipla .6s cubic-bezier(.2,1.6,.4,1); }
-.kadrolar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0 16px; opacity: 0; transition: opacity .8s .3s; }
+.kadrolar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0 16px; }
+.kadrolar > * { opacity: 0; transition: opacity .8s .3s; }
+.kadrolar.goster > * { opacity: 1; }
 .sahne-butonlar { display: grid; gap: 8px; opacity: 0; transition: opacity .8s .6s; }
-.kadrolar.goster, .sahne-butonlar.goster { opacity: 1; }
+.sahne-butonlar.goster { opacity: 1; }
 #konfeti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 30; }
 .joker-butonlar button { flex-direction: column; gap: 0; }
 .joker-butonlar small { display: block; font-weight: 500; font-size: .72rem; opacity: .9; }
 .joker-durum.pas { color: var(--ana); margin-top: -6px; }
 .joker-durum.pas.kullanildi { color: var(--soluk); }
 .pas-butonlar button { background: var(--ana-acik); color: var(--ana); border: 1px dashed var(--ana); }
+
+/* Admin: oyun dışı ve istatistik */
+.disi-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin-top: 10px; max-height: 320px; overflow-y: auto; }
+.disi-satir { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--cizgi); border-radius: 10px; margin: 0; font-size: .92rem; font-weight: 500; color: var(--yazi); cursor: pointer; }
+.disi-satir input { width: 18px; height: 18px; min-height: 0; padding: 0; accent-color: var(--b); flex: none; }
+.disi-satir:has(input:checked) { background: var(--b-acik); border-color: var(--b); }
+.disi-satir.kapali { opacity: .45; cursor: not-allowed; }
+.disi-satir span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ist-tablo { width: 100%; border-collapse: collapse; font-size: .92rem; margin-bottom: 8px; }
+.ist-tablo th { text-align: left; font-size: .78rem; color: var(--soluk); font-weight: 600; padding: 4px 6px; border-bottom: 1px solid var(--cizgi); }
+.ist-tablo td { padding: 8px 6px; border-bottom: 1px solid var(--cizgi); font-variant-numeric: tabular-nums; }
+.ist-tablo td:nth-child(n+2), .ist-tablo th:nth-child(n+2) { text-align: right; }
+.renk-nokta { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: 0; }
+.renk-nokta.tum { background: var(--ana); }
+.renk-nokta.oyunda { background: var(--a); }
+.renk-nokta.disi { background: var(--b); }
+.can { width: 100%; height: auto; display: block; }
+.can-eksen { stroke: var(--cizgi); stroke-width: 1; }
+.can-yazi { fill: var(--soluk); font-size: 10px; font-family: inherit; }
+.can-alan { fill: var(--ana-acik); stroke: var(--ana); stroke-width: 1.5; }
+.can-cizgi { stroke-width: 2.5; stroke-linecap: round; }
+.can-cizgi.tum { stroke: var(--ana); stroke-dasharray: 4 3; }
+.can-cizgi.oyunda { stroke: var(--a); }
+.can-cizgi.disi { stroke: var(--b); }
+
+/* Basılı tutunca tam ad */
+#tamad { position: fixed; left: 12px; bottom: 10px; z-index: 25; font-size: .72rem; color: var(--soluk); background: var(--kart); border: 1px solid var(--cizgi); padding: 3px 8px; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity .12s; }
+#tamad.goster { opacity: 1; }
+.basili-tut { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.artirma { position: relative; }
+.goz { position: absolute; top: 10px; right: 10px; width: 32px; min-height: 32px; padding: 0; border-radius: 50%; background: transparent; color: var(--soluk); border: 1px solid var(--cizgi); font-size: .85rem; opacity: .55; }
+.goz:active { opacity: 1; transform: none; }
+
+/* Oyun düzeni (telefon): takımlar üstte, açık artırma altta */
+.ust-sag { display: flex; align-items: center; gap: 8px; }
+.tam-ekran { display: none; }
+.oyun-izgara { display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: "a b" "orta orta"; gap: 10px; }
+.oyun-izgara > .takim.a { grid-area: a; }
+.oyun-izgara > .takim.b { grid-area: b; }
+.oyun-izgara > .kart { grid-area: orta; margin: 0; }
+.kisayol-ipucu { display: none; }
+.barlar { position: relative; }
+.geri-sayim { position: absolute; inset: 0; height: auto; pointer-events: none; z-index: 3; }
+.geri-sayim span { top: 22%; }
+
+/* Oyun düzeni (PC): üç sütun, ekrana sığar */
+@media (min-width: 1000px) {
+  body[data-mod="oyun"] #app { max-width: 1500px; height: 100vh; height: 100dvh; padding: 18px 28px; display: flex; flex-direction: column; }
+  body[data-mod="oyun"] .ust { margin-bottom: 14px; }
+  body[data-mod="oyun"] .ust h1 { font-size: 2rem; margin: 0; }
+  body[data-mod="oyun"] .tam-ekran { display: inline-flex; }
+  body[data-mod="oyun"] .rozet { font-size: .95rem; padding: 6px 14px; }
+  body[data-mod="oyun"] .oyun-izgara { flex: 1; min-height: 0; grid-template-columns: minmax(240px, 1fr) minmax(420px, 1.5fr) minmax(240px, 1fr); grid-template-areas: "a orta b"; gap: 20px; }
+  body[data-mod="oyun"] .oyun-izgara > * { min-height: 0; overflow-y: auto; }
+  body[data-mod="oyun"] .oyun-izgara > .kart { display: flex; flex-direction: column; justify-content: center; padding: 24px 32px; }
+  body[data-mod="oyun"] .oyun-izgara > .kart h2 { font-size: 1.5rem; text-align: center; }
+  body[data-mod="oyun"] .oyun-izgara > .kart select,
+  body[data-mod="oyun"] .oyun-izgara > .kart button.tam { font-size: 1.1rem; min-height: 56px; }
+  body[data-mod="oyun"] .takim { padding: 20px; border-width: 3px; border-radius: 20px; }
+  body[data-mod="oyun"] .takim-ad { font-size: 1.4rem; }
+  body[data-mod="oyun"] .butce { font-size: 2.8rem; margin: 4px 0 10px; }
+  body[data-mod="oyun"] .joker-durum { font-size: .95rem; margin: 0 0 6px; }
+  body[data-mod="oyun"] .yerler { gap: 8px; margin-top: 12px; }
+  body[data-mod="oyun"] .yerler li { font-size: 1.1rem; padding: 10px 12px; min-height: 46px; align-items: center; }
+  body[data-mod="oyun"] .artirma .aktif-ad { font-size: clamp(2.2rem, 3.6vw, 4rem); margin: 8px 0 18px; }
+  body[data-mod="oyun"] .stepper { grid-template-columns: 72px 1fr 72px; width: 100%; max-width: 440px; margin: 0 auto 12px; }
+  body[data-mod="oyun"] .stepper button { min-height: 72px; font-size: 2rem; }
+  body[data-mod="oyun"] .stepper .deger { font-size: 4rem; }
+  body[data-mod="oyun"] .hizli button { min-height: 40px; font-size: 1rem; padding: 6px 16px; }
+  body[data-mod="oyun"] .al-butonlar button { min-height: 72px; font-size: 1.25rem; }
+  body[data-mod="oyun"] .al-butonlar small { font-size: .85rem; }
+  body[data-mod="oyun"] .joker-butonlar button { min-height: 50px; font-size: 1rem; }
+  body[data-mod="oyun"] .oyun-alt { width: 100%; max-width: 720px; margin: 14px auto 0; }
+  body[data-mod="oyun"] .kisayol-ipucu { display: block; text-align: center; font-size: .8rem; color: var(--soluk); margin-top: 8px; }
+
+  /* Sonuç: kadrolar barların iki yanında */
+  body[data-mod="oyun"] .sahne { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr minmax(380px, 1.4fr) 1fr; grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-areas: "baslik baslik baslik" "ka bar kb" "yazi yazi yazi" "btn btn btn"; column-gap: 40px; align-items: center; }
+  body[data-mod="oyun"] .sahne-baslik { grid-area: baslik; font-size: 2.2rem; }
+  body[data-mod="oyun"] .barlar { grid-area: bar; height: 100%; max-height: 62vh; margin: 0; gap: 40px; }
+  body[data-mod="oyun"] .kadrolar { display: contents; }
+  body[data-mod="oyun"] .kadrolar .sonuc-takim { padding: 24px 20px; }
+  body[data-mod="oyun"] .kadrolar .sonuc-takim.a { grid-area: ka; }
+  body[data-mod="oyun"] .kadrolar .sonuc-takim.b { grid-area: kb; }
+  body[data-mod="oyun"] .kadrolar .ad { font-size: 1.5rem; }
+  body[data-mod="oyun"] .kadrolar ul { font-size: 1.15rem; }
+  body[data-mod="oyun"] .kadrolar li { padding: 6px 0; }
+  body[data-mod="oyun"] .bar-deger { font-size: 3.6rem; }
+  body[data-mod="oyun"] .bar-kap { max-width: 180px; }
+  body[data-mod="oyun"] .bar-sutun .tac { font-size: 3.6rem; height: 4.2rem; }
+  body[data-mod="oyun"] .bar-ad { font-size: 1.3rem; }
+  body[data-mod="oyun"] .kazanan-yazi { grid-area: yazi; font-size: 2.6rem; margin: 12px 0; }
+  body[data-mod="oyun"] .sahne-butonlar { grid-area: btn; grid-template-columns: 1fr 1fr; width: 100%; max-width: 640px; margin: 0 auto; }
+  body[data-mod="oyun"] .geri-sayim span { font-size: 12rem; }
+}
